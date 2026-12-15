@@ -1,0 +1,59 @@
+﻿@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div style="max-width: 600px; margin: auto; padding: 24px; display: flex; flex-direction: column; gap: 24px;">
+    <div>
+        <IgbButton @onclick="OnClickEditCellAsync">4 行目の Name セルを編集する</IgbButton>
+    </div>
+    <IgbGrid id="grid1"
+             Data="_people"
+             PrimaryKey="@nameof(Person.Id)"
+             AutoGenerate="false">
+        <IgbColumn Field="@nameof(Person.Name)" Header="Name" Editable="true"></IgbColumn>
+        <IgbColumn Field="@nameof(Person.Country)" Header="Country" Editable="true"></IgbColumn>
+        <IgbColumn Field="@nameof(Person.Age)" Header="Age" DataType="GridColumnDataType.Number" Editable="true"></IgbColumn>
+    </IgbGrid>
+</div>
+
+@code {
+    public class Person
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public string? Country { get; set; }
+        public int Age { get; set; }
+    }
+
+    private List<Person> _people =
+    [
+        new() { Id = 1, Name = "John", Country = "USA", Age = 37 },
+        new() { Id = 2, Name = "Alice", Country = "India", Age = 32 },
+        new() { Id = 3, Name = "Bob", Country = "Korea", Age = 25 },
+        new() { Id = 4, Name = "Doe", Country = "Japan", Age = 20 },
+    ];
+
+    // import の Task を保持し、import の完了前に破棄されても解放漏れが起きないようにする。
+    private Task<IJSObjectReference>? _moduleTask;
+
+    private bool _disposed;
+
+    private async Task OnClickEditCellAsync()
+    {
+        this._moduleTask ??= this.JS.InvokeAsync<IJSObjectReference>("import", "./App.razor.js").AsTask();
+        var module = await this._moduleTask;
+
+        // import を待つ間に破棄されていたら、JS の関数は呼ばない。
+        if (this._disposed) return;
+        await module.InvokeVoidAsync("editCell", "grid1", 3, nameof(Person.Name));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        this._disposed = true;
+        if (this._moduleTask is not null)
+        {
+            var module = await this._moduleTask;
+            await module.DisposeAsync();
+        }
+    }
+}
